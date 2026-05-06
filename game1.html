@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boy Around The Wall - 3D Game</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            background: #ff0000;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            text-align: center;
+            font-size: 18px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            z-index: 100;
+            pointer-events: none;
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            text-align: center;
+            font-size: 14px;
+            background: rgba(0,0,0,0.3);
+            padding: 10px 20px;
+            border-radius: 10px;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <h1>🎮 Boy Around The Wall</h1>
+    </div>
+    <div id="controls">
+        <strong>Управление:</strong> WASD или Стрелки для движения | Мышь для вращения камеры
+    </div>
+
+    <!-- Подключаем Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <script>
+        // Глобальные переменные
+        let scene, camera, renderer;
+        let player, wall;
+        let keys = {};
+        let playerVelocity = new THREE.Vector3();
+        let playerDirection = new THREE.Vector3();
+        let cameraAngle = 0;
+        let cameraHeight = 3;
+        let cameraDistance = 6;
+        
+        // Инициализация сцены
+        function init() {
+            // Создаем сцену
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xff0000); // Красный фон
+            
+            // Создаем камеру
+            camera = new THREE.PerspectiveCamera(
+                75, 
+                window.innerWidth / window.innerHeight, 
+                0.1, 
+                1000
+            );
+            
+            // Создаем рендерер
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
+            
+            // Добавляем освещение
+            setupLights();
+            
+            // Создаем пол
+            createFloor();
+            
+            // Создаем игрока (мальчика)
+            createPlayer();
+            
+            // Создаем стену
+            createWall();
+            
+            // Добавляем обработчики событий
+            setupEventListeners();
+            
+            // Устанавливаем начальную позицию камеры
+            updateCamera();
+        }
+        
+        // Настройка освещения
+        function setupLights() {
+            // Фоновый свет
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            // Направленный свет (солнце)
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 15, 10);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.camera.left = -20;
+            directionalLight.shadow.camera.right = 20;
+            directionalLight.shadow.camera.top = 20;
+            directionalLight.shadow.camera.bottom = -20;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+            
+            // Дополнительный свет
+            const pointLight = new THREE.PointLight(0xffffff, 0.4);
+            pointLight.position.set(-10, 8, -10);
+            scene.add(pointLight);
+        }
+        
+        // Создание пола
+        function createFloor() {
+            const floorGeometry = new THREE.PlaneGeometry(100, 100);
+            const floorMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xcc0000,
+                roughness: 0.8,
+                metalness: 0.2
+            });
+            const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+            
+            // Добавляем сетку для ориентира
+            const gridHelper = new THREE.GridHelper(100, 50, 0xff6666, 0xff3333);
+            gridHelper.position.y = 0.01;
+            scene.add(gridHelper);
+        }
+        
+        // Создание игрока (мальчика)
+        function createPlayer() {
+            player = new THREE.Group();
+            
+            // Материалы
+            const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x1e3a8a }); // Синий худи
+            const pantsMaterial = new THREE.MeshStandardMaterial({ color: 0x8b7355 }); // Коричневые штаны
+            const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xffdbac }); // Кожа
+            const shoesMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff }); // Белые кроссовки
+            
+            // Тело (худи)
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(0.5, 0.6, 0.3),
+                bodyMaterial
+            );
+            body.position.y = 1.1;
+            body.castShadow = true;
+            player.add(body);
+            
+            // Голова
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(0.35, 0.35, 0.35),
+                skinMaterial
+            );
+            head.position.y = 1.6;
+            head.castShadow = true;
+            player.add(head);
+            
+            // Волосы
+            const hair = new THREE.Mesh(
+                new THREE.BoxGeometry(0.37, 0.15, 0.37),
+                new THREE.MeshStandardMaterial({ color: 0x2d2d2d })
+            );
+            hair.position.y = 1.78;
+            player.add(hair);
+            
+            // Ноги
+            const leftLeg = new THREE.Mesh(
+                new THREE.BoxGeometry(0.18, 0.6, 0.2),
+                pantsMaterial
+            );
+            leftLeg.position.set(-0.12, 0.5, 0);
+            leftLeg.castShadow = true;
+            player.add(leftLeg);
+            
+            const rightLeg = new THREE.Mesh(
+                new THREE.BoxGeometry(0.18, 0.6, 0.2),
+                pantsMaterial
+            );
+            rightLeg.position.set(0.12, 0.5, 0);
+            rightLeg.castShadow = true;
+            player.add(rightLeg);
+            
+            // Обувь
+            const leftShoe = new THREE.Mesh(
+                new THREE.BoxGeometry(0.2, 0.1, 0.25),
+                shoesMaterial
+            );
+            leftShoe.position.set(-0.12, 0.2, 0);
+            player.add(leftShoe);
+            
+            const rightShoe = new THREE.Mesh(
+                new THREE.BoxGeometry(0.2, 0.1, 0.25),
+                shoesMaterial
+            );
+            rightShoe.position.set(0.12, 0.2, 0);
+            player.add(rightShoe);
+            
+            // Руки
+            const leftArm = new THREE.Mesh(
+                new THREE.BoxGeometry(0.15, 0.5, 0.15),
+                bodyMaterial
+            );
+            leftArm.position.set(-0.35, 1.1, 0);
+            leftArm.castShadow = true;
+            player.add(leftArm);
+            
+            const rightArm = new THREE.Mesh(
+                new THREE.BoxGeometry(0.15, 0.5, 0.15),
+                bodyMaterial
+            );
+            rightArm.position.set(0.35, 1.1, 0);
+            rightArm.castShadow = true;
+            player.add(rightArm);
+            
+            // Устанавливаем начальную позицию
+            player.position.set(0, 0, 5);
+            scene.add(player);
+        }
+        
+        // Создание стены
+        function createWall() {
+            const wallGeometry = new THREE.BoxGeometry(4, 3, 0.5);
+            const wallMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xcccccc,
+                roughness: 0.7,
+                metalness: 0.3
+            });
+            wall = new THREE.Mesh(wallGeometry, wallMaterial);
+            wall.position.set(0, 1.5, 0);
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+            scene.add(wall);
+        }
+        
+        // Настройка обработчиков событий
+        function setupEventListeners() {
+            // Клавиатура
+            document.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+            });
+            
+            document.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+            
+            // Мышь для вращения камеры
+            let isMouseDown = false;
+            let previousMouseX = 0;
+            
+            document.addEventListener('mousedown', () => {
+                isMouseDown = true;
+            });
+            
+            document.addEventListener('mouseup', () => {
+                isMouseDown = false;
+            });
+            
+            document.addEventListener('mousemove', (e) => {
+                if (isMouseDown) {
+                    const deltaX = e.movementX || e.mozMovementX || e.webkitMovementX || 0;
+                    cameraAngle -= deltaX * 0.005;
+                }
+            });
+            
+            // Изменение размера окна
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+        
+        // Обновление позиции камеры (вид от третьего лица)
+        function updateCamera() {
+            const x = player.position.x + Math.sin(cameraAngle) * cameraDistance;
+            const z = player.position.z + Math.cos(cameraAngle) * cameraDistance;
+            
+            camera.position.set(x, cameraHeight, z);
+            camera.lookAt(player.position.x, player.position.y + 1, player.position.z);
+        }
+        
+        // Обновление позиции игрока
+        function updatePlayer() {
+            const speed = 0.08;
+            const rotationSpeed = 0.05;
+            
+            // Получаем направление камеры
+            const forward = new THREE.Vector3(
+                -Math.sin(cameraAngle),
+                0,
+                -Math.cos(cameraAngle)
+            );
+            
+            const right = new THREE.Vector3(
+                Math.cos(cameraAngle),
+                0,
+                -Math.sin(cameraAngle)
+            );
+            
+            // Движение
+            let moveX = 0;
+            let moveZ = 0;
+            
+            if (keys['KeyW'] || keys['ArrowUp']) {
+                moveX += forward.x * speed;
+                moveZ += forward.z * speed;
+            }
+            if (keys['KeyS'] || keys['ArrowDown']) {
+                moveX -= forward.x * speed;
+                moveZ -= forward.z * speed;
+            }
+            if (keys['KeyA'] || keys['ArrowLeft']) {
+                moveX -= right.x * speed;
+                moveZ -= right.z * speed;
+            }
+            if (keys['KeyD'] || keys['ArrowRight']) {
+                moveX += right.x * speed;
+                moveZ += right.z * speed;
+            }
+            
+            // Проверка коллизий со стеной
+            const newX = player.position.x + moveX;
+            const newZ = player.position.z + moveZ;
+            const playerRadius = 0.4;
+            
+            // Простая проверка коллизий с прямоугольной стеной
+            const wallHalfWidth = 2;
+            const wallHalfDepth = 0.25;
+            const wallX = wall.position.x;
+            const wallZ = wall.position.z;
+            
+            let canMoveX = true;
+            let canMoveZ = true;
+            
+            // Проверяем столкновение по X
+            if (newX + playerRadius > wallX - wallHalfWidth && 
+                newX - playerRadius < wallX + wallHalfWidth &&
+                newZ + playerRadius > wallZ - wallHalfDepth && 
+                newZ - playerRadius < wallZ + wallHalfDepth) {
+                canMoveX = false;
+            }
+            
+            // Проверяем столкновение по Z
+            if (newX + playerRadius > wallX - wallHalfWidth && 
+                newX - playerRadius < wallX + wallHalfWidth &&
+                newZ + playerRadius > wallZ - wallHalfDepth && 
+                newZ - playerRadius < wallZ + wallHalfDepth) {
+                canMoveZ = false;
+            }
+            
+            // Применяем движение
+            if (canMoveX) {
+                player.position.x += moveX;
+            }
+            if (canMoveZ) {
+                player.position.z += moveZ;
+            }
+            
+            // Поворачиваем игрока в направлении движения
+            if (moveX !== 0 || moveZ !== 0) {
+                const targetRotation = Math.atan2(moveX, moveZ);
+                player.rotation.y = targetRotation;
+                
+                // Анимация ходьбы (простая)
+                const time = Date.now() * 0.01;
+                player.children[3].rotation.x = Math.sin(time) * 0.5; // Левая нога
+                player.children[4].rotation.x = Math.sin(time + Math.PI) * 0.5; // Правая нога
+                player.children[7].rotation.x = Math.sin(time + Math.PI) * 0.3; // Левая рука
+                player.children[8].rotation.x = Math.sin(time) * 0.3; // Правая рука
+            } else {
+                // Возвращаем ноги и руки в исходное положение
+                player.children[3].rotation.x = 0;
+                player.children[4].rotation.x = 0;
+                player.children[7].rotation.x = 0;
+                player.children[8].rotation.x = 0;
+            }
+        }
+        
+        // Главный игровой цикл
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            updatePlayer();
+            updateCamera();
+            
+            renderer.render(scene, camera);
+        }
+        
+        // Запуск игры
+        init();
+        animate();
+    </script>
+</body>
+</html>
